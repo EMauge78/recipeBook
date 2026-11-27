@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recipe Book</title>
+<style>
+:root{--bg:#F2E8D3;--surface:#FBF6EA;--ink:#3A2E24;--muted:#7B6B58;--line:#DDCDB0;--green:#A5502F;--onion:#C9962B;--on-green:#FFF8EC;--done:#B3A28A;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:calc(env(safe-area-inset-top,0px) + 120px);scroll-behavior:smooth}
+*{box-sizing:border-box}
+body{margin:0;background-color:var(--bg);background-image:radial-gradient(rgba(150,110,60,.08) 1px,transparent 1px),radial-gradient(rgba(150,110,60,.05) 1px,transparent 1px);background-size:23px 23px,37px 37px;background-position:0 0,11px 17px;color:var(--ink);font:18px/1.55 Georgia,"Iowan Old Style","Palatino Linotype",Palatino,serif}
+main{max-width:680px;margin:0 auto;padding:20px 16px 48px}
+h1{font:italic 700 38px/1.05 Georgia,"Iowan Old Style",Palatino,serif;margin:8px 0 4px;color:var(--green)}
+h2{font-size:20px;line-height:1.2;font-weight:700;margin:28px 0 10px}
+.sub{color:var(--muted);font-style:italic;margin:0 0 14px}
+.controls{display:contents}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:6}
+#q{position:sticky;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:5;box-shadow:0 0 0 6px var(--bg);width:100%;font:inherit;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}
+#q:focus{outline:none;border-color:var(--green)}
+.chips{padding:14px 0 6px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.crow{display:flex;gap:8px;align-items:flex-start;padding:3px 0}
+.clab{flex:none;width:58px;padding-top:8px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.cwrap{display:flex;flex-wrap:wrap;gap:6px}
+.chip{flex:none;font:inherit;font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--green);color:var(--on-green);border-color:var(--green)}
+.toc{margin:6px 0 0}
+.toc li a{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;margin-bottom:8px;background:var(--surface);border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;font-weight:600;box-shadow:0 1px 2px rgba(120,85,40,.15)}
+.pills{display:flex;gap:4px;flex-wrap:wrap}
+.pill{font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--line);color:var(--muted)}
+.pill.cook{background:var(--onion);color:#17261C}
+.hint{flex-basis:100%;font-size:13px;font-weight:400;font-style:italic;color:var(--muted)}.hint:empty{display:none}
+.toc .sec{display:flex;align-items:center;gap:12px;font:italic 700 24px/1.1 Georgia,"Iowan Old Style",Palatino,serif;color:var(--green);margin:28px 0 12px}
+.toc .sec::after{content:"";flex:1;height:2px;background:var(--green);opacity:.7}
+.empty{display:none;color:var(--muted);text-align:center;padding:24px 0}
+.recipe{margin-top:16px;padding-top:8px;border-top:4px double var(--green);animation:turn .25s ease-out}
+@keyframes turn{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+.pager{display:flex;gap:8px;align-items:stretch;margin-top:32px;padding-top:16px;border-top:4px double var(--green)}
+.pg{flex:1;display:flex;flex-direction:column;justify-content:center;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;color:var(--green);text-decoration:none;font-weight:600;font-size:15px;line-height:1.25;box-shadow:0 1px 2px rgba(120,85,40,.15)}
+.pg.mid{flex:none;text-align:center;min-width:92px}
+.pg:first-child{text-align:left}.pg:last-child{text-align:right}
+.pg:empty{visibility:hidden}
+.pg small{display:block;font-weight:400;font-style:italic;color:var(--muted);font-size:12px}
+.shopbtn{font:inherit;font-size:15px;margin:0 0 14px;padding:8px 14px;border-radius:999px;border:1px solid var(--green);background:var(--surface);color:var(--green);cursor:pointer}
+.shopping .shopbtn{background:var(--green);color:var(--on-green)}
+.shopping .recipe ol{opacity:.35;pointer-events:none}
+.shopping .recipe ul .item input:checked + .box{background:var(--onion);border-color:var(--onion);color:#3A2E24}
+.shopping .recipe ul .item input:checked ~ .txt{color:var(--ink);text-decoration:none;font-weight:600}
+body.shopping main{padding-bottom:110px}
+#shopbar{position:fixed;left:0;right:0;bottom:0;z-index:9;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -2px 8px rgba(120,85,40,.15)}
+#shopbar[hidden]{display:none}
+#shopbar button,#shopbar .go{font:inherit;font-size:15px;font-weight:600;padding:10px 16px;border-radius:12px;border:1px solid var(--green);background:var(--surface);color:var(--green);text-decoration:none;cursor:pointer}
+#shopbar .go{background:var(--green);color:var(--on-green)}
+#shopbar .go.off{opacity:.4}
+@media (min-width:900px) and (orientation:landscape){
+main{max-width:1120px}
+#home,.pager,.toggle{max-width:680px;margin-left:auto;margin-right:auto}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:0 32px;align-items:start}
+.col-ing{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;padding:0 4px 8px 0}
+.col-ing>h2:first-child,.col-steps>h2:first-child{margin-top:20px}
+}
+.recipe>header{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.top{font-size:14px;color:var(--green);white-space:nowrap;margin-top:12px}
+.sr{position:absolute;opacity:0;pointer-events:none}
+.toggle{display:flex;gap:4px;background:var(--line);padding:4px;border-radius:14px}
+.toggle label{flex:1;padding:10px 8px;border-radius:11px;cursor:pointer;text-align:center;line-height:1.25}
+.toggle b{display:block;font-weight:600}
+.toggle span{font-size:14px;color:var(--muted)}
+.dish{margin:14px 0 0;padding:12px 14px;border-left:4px solid var(--onion);background:var(--surface);border-radius:0 10px 10px 0}
+ul,ol{list-style:none;margin:0;padding:0}
+.item{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer;box-shadow:0 1px 2px rgba(120,85,40,.15)}
+.item input{position:absolute;opacity:0;pointer-events:none}
+.box{flex:none;width:24px;height:24px;border:2px solid var(--green);border-radius:7px;margin-top:1px;text-align:center;line-height:20px;font-size:15px;color:transparent}
+.item input:checked + .box{background:var(--green);color:var(--on-green)}
+.item input:checked ~ .txt{color:var(--done);text-decoration:line-through}
+.step-title{font-weight:600;display:block}
+.note{display:block;color:var(--muted);font-size:15px;margin-top:2px}
+.tip{margin-top:22px;padding:14px;border:1px dashed var(--green);border-radius:12px;color:var(--muted)}
+/* batch toggle for green bean casserole */
+#gbc-r1:checked ~ .toggle label[for="gbc-r1"],#gbc-r2:checked ~ .toggle label[for="gbc-r2"]{background:var(--green);color:var(--on-green)}
+#gbc-r1:checked ~ .toggle label[for="gbc-r1"] span,#gbc-r2:checked ~ .toggle label[for="gbc-r2"] span{color:var(--on-green);opacity:.85}
+#gbc-r1:checked ~ .b2,#gbc-r2:checked ~ .b1{display:none}
+#chi-r1:checked ~ .toggle label[for="chi-r1"],#chi-r2:checked ~ .toggle label[for="chi-r2"]{background:var(--green);color:var(--on-green)}
+#chi-r1:checked ~ .toggle label[for="chi-r1"] span,#chi-r2:checked ~ .toggle label[for="chi-r2"] span{color:var(--on-green);opacity:.85}
+#chi-r1:checked ~ .b2,#chi-r2:checked ~ .b1{display:none}
+.subh{font-size:16px;font-weight:700;color:var(--muted);margin:16px 0 8px}
+</style>
+</head>
+<body>
+<main id="top">
+<div id="home">
+<h1>Recipe book</h1>
+<p class="sub">Search, filter by tag, or tap a recipe to open its page. Swipe to turn pages.</p>
+
+<div class="controls">
+<input id="q" type="search" placeholder="Search by name or ingredient…" aria-label="Search recipes" autocomplete="off">
+<div class="chips" id="chips"></div>
+</div>
+
+<ul class="toc" id="toc"></ul>
+<p class="empty" id="empty">No recipes match.</p>
+</div>
+
+<!--
+TO ADD A RECIPE: copy a whole <article class="recipe"> block below.
+Give it a unique id, set data-title, and data-tags using:
+main, side, dessert, appetizer, drinks, breakfast, beef, chicken, pork, sausage, steak, turkey, seafood, crockpot, one-pot (space separated).
+The contents list, search and filters pick it up automatically.
+-->
+
+<article class="recipe" id="green-bean-casserole" data-title="Green Bean Casserole" data-tags="side">
+<header><h2 style="font-size:30px;margin:14px 0 4px">Green bean casserole</h2><a class="top" href="#contents">← Contents</a></header>
+<p class="sub">Fresh beans, garlic, and a splash of coconut aminos.</p>
+<input class="sr" type="radio" name="gbc-batch" id="gbc-r1" checked>
+<input class="sr" type="radio" name="gbc-batch" id="gbc-r2">
+<div class="toggle">
+<label for="gbc-r1"><b>Big batch</b><span>29 oz beans</span></label>
+<label for="gbc-r2"><b>Small batch</b><span>15 oz beans</span></label>
+</div>
+<section class="batch b1">
+<p class="dish">Use a 9x13 or 2-quart dish.</p>
+<h2>Ingredients</h2>
+<ul>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">29 oz fresh green beans, trimmed and cut into 1–2" pieces</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 can (10.5 oz) cream of mushroom soup</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">⅔ cup whole milk</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">2–3 garlic cloves, minced</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1½–2 tsp coconut aminos</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 can (2.8 oz) French fried onions, split in half</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Black pepper; salt only if needed</span></label></li>
+</ul>
+<h2>Steps</h2>
+<ol>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">1. Preheat the oven</span><span class="note">Set it to 350°F.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">2. Blanch the beans</span><span class="note">Boil in salted water for 4–5 minutes, then move to ice water. Drain well and pat dry. Skipping this leaves fresh beans too firm, and extra water thins the sauce.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">3. Cook the garlic</span><span class="note">Sauté in a small pat of butter or oil for 30 seconds, until fragrant. Raw garlic won’t mellow in the oven.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">4. Make the sauce</span><span class="note">Stir the soup, milk, garlic, aminos, and pepper together. Taste it before adding any salt, since the soup is already salty.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">5. Combine</span><span class="note">Fold in the beans and half of the French fried onions, then spread into the dish.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">6. Bake</span><span class="note">Bake 25 minutes, until bubbling around the edges.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">7. Add the topping</span><span class="note">Sprinkle on the remaining onions and bake 5 more minutes, until golden.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">8. Rest and serve</span><span class="note">Let it stand 5 minutes so the sauce thickens.</span></span></label></li>
+</ol>
+<div class="tip">You’ll use the whole can of soup here. Open a second can for the small batch and store any extra in a sealed container in the fridge for 3–4 days.</div>
+</section>
+<section class="batch b2">
+<p class="dish">Use an 8x8 or 1.5-quart dish. A bigger dish spreads it thin and dries it out.</p>
+<h2>Ingredients</h2>
+<ul>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">15 oz fresh green beans, trimmed and cut into 1–2" pieces</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">½ can cream of mushroom soup (about ⅔ cup)</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">3–4 tbsp whole milk</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1–2 garlic cloves, minced</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 tsp coconut aminos</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">About half a can French fried onions (roughly 1.4 oz), split in half</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Black pepper; salt only if needed</span></label></li>
+</ul>
+<h2>Steps</h2>
+<ol>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">1. Preheat the oven</span><span class="note">Set it to 350°F.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">2. Blanch the beans</span><span class="note">Boil in salted water for 4–5 minutes, then move to ice water. Drain well and pat dry. Skipping this leaves fresh beans too firm, and extra water thins the sauce.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">3. Cook the garlic</span><span class="note">Sauté in a small pat of butter or oil for 30 seconds, until fragrant. Raw garlic won’t mellow in the oven.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">4. Make the sauce</span><span class="note">Stir the soup, milk, garlic, aminos, and pepper together. Taste it before adding any salt, since the soup is already salty.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">5. Combine</span><span class="note">Fold in the beans and half of the French fried onions, then spread into the dish.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">6. Bake</span><span class="note">Bake 20 minutes, then check. Add 5 more if it isn’t bubbling yet.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">7. Add the topping</span><span class="note">Sprinkle on the remaining onions and bake 5 more minutes, until golden.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">8. Rest and serve</span><span class="note">Let it stand 5 minutes so the sauce thickens.</span></span></label></li>
+</ol>
+<div class="tip">You can blanch and dry the beans a day or two ahead and keep them in the fridge. Mix the sauce and beans right before baking so the onions stay crisp.</div>
+</section>
+</article>
+
+<article class="recipe" id="creamy-italian-sausage-gnocchi-soup" data-title="Creamy Italian Sausage &amp; Gnocchi Soup" data-tags="main sausage one-pot">
+<header><h2 style="font-size:30px;margin:14px 0 4px">Creamy Italian sausage &amp; gnocchi soup</h2><a class="top" href="#contents">← Contents</a></header>
+<p class="sub">From bailey.rd · Prep ~10 min · Cook ~25 min</p>
+<h2>Ingredients</h2>
+<ul>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 lb. mild Italian sausage</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">8 oz bag spinach, roughly chopped</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">2 tbsp minced garlic</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">3–4 cups low-sodium chicken broth</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">2 cups half-and-half or heavy cream</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">3 oz grated Parmesan cheese (freshly grated melts better), plus extra for serving</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 package gnocchi</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 tbsp tomato paste</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 tsp olive oil</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 tsp salt</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 tsp black pepper</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 tsp crushed red pepper flakes</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 tsp Italian seasoning</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 tsp oregano</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 tsp dried parsley</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 tsp onion powder</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 tsp garlic powder</span></label></li>
+</ul>
+<h2>Steps</h2>
+<ol>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">1. Start the garlic</span><span class="note">Heat the olive oil in a large pot or Dutch oven over medium heat. Add the minced garlic and sauté about 30 seconds, until fragrant.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">2. Brown the sausage</span><span class="note">Add the Italian sausage and cook, breaking it up with a spoon, until completely browned and cooked through.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">3. Add the seasonings</span><span class="note">Add all the seasonings and the tomato paste. Stir until well combined and cook 1–2 minutes.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">4. Cook the gnocchi</span><span class="note">Pour in the chicken broth and bring to a boil. Add the gnocchi and cook 3–5 minutes, or according to the package directions.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">5. Make it creamy</span><span class="note">Reduce the heat to low and stir in the half-and-half and Parmesan.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">6. Wilt the spinach</span><span class="note">Stir in the chopped spinach and let it wilt.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">7. Simmer</span><span class="note">Let everything gently simmer about 10 minutes, stirring occasionally, until the soup has thickened and become creamy.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">8. Serve</span><span class="note">Serve warm with extra Parmesan on top, if desired.</span></span></label></li>
+</ol>
+</article>
+
+<article class="recipe" id="beef-chili" data-title="Beef Chili" data-tags="main beef sausage one-pot">
+<header><h2 style="font-size:30px;margin:14px 0 4px">Beef chili</h2><a class="top" href="#contents">← Contents</a></header>
+<p class="sub">Kidney beans, tomato sauce and diced tomatoes. Beef or beef + sausage, homemade or packet seasoning.</p>
+<input class="sr" type="radio" name="chi-batch" id="chi-r1" checked>
+<input class="sr" type="radio" name="chi-batch" id="chi-r2">
+<div class="toggle">
+<label for="chi-r1"><b>Beef</b><span>1 lb ground beef</span></label>
+<label for="chi-r2"><b>Beef + sausage</b><span>1 lb beef, 1 lb sausage</span></label>
+</div>
+<section class="batch b1">
+<p class="dish">Use a 4–5 quart pot or Dutch oven.</p>
+<h2>Ingredients</h2>
+<ul>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 lb ground beef</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 medium onion, diced</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 bell pepper, diced (optional)</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">2 cans (15 oz) kidney beans, drained and rinsed</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 can (15 oz) tomato sauce</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 can (14.5 oz) diced tomatoes, undrained</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">½ cup water or broth, if needed</span></label></li>
+</ul>
+<p class="subh">Seasoning (pick one)</p>
+<ul>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Homemade: 2 tbsp chili powder, 2 tsp cumin, 1 tsp paprika, 1 tsp garlic powder, 1 tsp onion powder, 1 tsp oregano, 1 tsp salt, ½ tsp black pepper, ¼ tsp cayenne (optional)</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Packet: 1 packet (about 1.25 oz) chili seasoning mix</span></label></li>
+</ul>
+<h2>Steps</h2>
+<ol>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">1. Brown the beef</span><span class="note">Cook in a large pot over medium-high heat, breaking it up, for 8–10 minutes until browned. Drain most of the grease.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">2. Soften the vegetables</span><span class="note">Add the onion and bell pepper and cook 4–5 minutes, until soft.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">3. Add the seasoning</span><span class="note">Stir in your homemade blend or the packet and cook 1 minute, until fragrant.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">4. Add the tomatoes and beans</span><span class="note">Stir in the tomato sauce, diced tomatoes with their juice, and kidney beans. If you used a packet, check its directions for any added water.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">5. Simmer</span><span class="note">Bring to a boil, reduce to low, partly cover, and simmer 30–45 minutes, stirring now and then. Add a splash of water or broth if it gets too thick.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">6. Taste and adjust</span><span class="note">Add salt, pepper, or more chili powder to taste.</span></span></label></li>
+</ol>
+</section>
+<section class="batch b2">
+<p class="dish">Use a 6-quart pot or larger.</p>
+<h2>Ingredients</h2>
+<ul>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 lb ground beef</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 lb mild sausage (casings removed if links)</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">2 medium onions, diced</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1–2 bell peppers, diced (optional)</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">3 cans (15 oz) kidney beans, drained and rinsed</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">2 cans (15 oz) tomato sauce</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">2 cans (14.5 oz) diced tomatoes, undrained</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Up to 1 cup water or broth, if needed</span></label></li>
+</ul>
+<p class="subh">Seasoning (pick one)</p>
+<ul>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Homemade: 4 tbsp chili powder, 4 tsp cumin, 2 tsp paprika, 2 tsp garlic powder, 2 tsp onion powder, 2 tsp oregano, 1½ tsp salt, 1 tsp black pepper, ½ tsp cayenne (optional)</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Packets: 2 packets (about 1.25 oz each) chili seasoning mix</span></label></li>
+</ul>
+<h2>Steps</h2>
+<ol>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">1. Brown the meat</span><span class="note">Cook the beef and sausage together in a large pot over medium-high heat, breaking them up, for 10–12 minutes until browned. Drain most of the grease.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">2. Soften the vegetables</span><span class="note">Add the onions and bell peppers and cook 4–5 minutes, until soft.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">3. Add the seasoning</span><span class="note">Stir in your homemade blend or the packets and cook 1 minute, until fragrant.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">4. Add the tomatoes and beans</span><span class="note">Stir in the tomato sauce, diced tomatoes with their juice, and kidney beans. If you used packets, check their directions for any added water.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">5. Simmer</span><span class="note">Bring to a boil, reduce to low, partly cover, and simmer 30–45 minutes, stirring now and then. Add a splash of water or broth if it gets too thick.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">6. Taste and adjust</span><span class="note">Sausage adds salt, so taste before adding any. Add pepper or more chili powder as needed.</span></span></label></li>
+</ol>
+</section>
+<h2>Garnish</h2>
+<ul>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Shredded cheese</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Oyster crackers</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Fresh onion, diced</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Pickled jalapeños</span></label></li>
+</ul>
+<div class="tip">Leftovers keep 3–4 days in the fridge and freeze well. The flavor is even better the next day.</div>
+</article>
+
+<article class="recipe" id="korean-beef-rice-bowl" data-title="Korean Beef Rice Bowl" data-tags="main beef">
+<header><h2 style="font-size:30px;margin:14px 0 4px">Korean beef rice bowl</h2><a class="top" href="#contents">← Contents</a></header>
+<p class="sub">Ground beef and garlic in a brown sugar and soy sauce, served over rice.</p>
+<h2>Ingredients</h2>
+<ul>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">1 pound ground beef</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Garlic, minced</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">2 cups rice</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Broccoli florets (optional)</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Green onion, for topping (optional)</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">Sesame seeds, for topping (optional)</span></label></li>
+</ul>
+<p class="subh">Sauce</p>
+<ul>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">½ cup packed brown sugar</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">½ cup low sodium soy sauce</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">4 tsp sesame oil</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">½ tsp ground ginger</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">½ tsp red pepper flakes</span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt">½ tsp pepper</span></label></li>
+</ul>
+<h2>Steps</h2>
+<ol>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">1. Cook the rice</span><span class="note">Cook 2 cups of rice.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">2. Mix the sauce</span><span class="note">Mix together the brown sugar, soy sauce, sesame oil, ginger, red pepper flakes, and pepper.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">3. Brown the beef</span><span class="note">Brown the ground beef, then add the garlic.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">4. Add the sauce</span><span class="note">Pour the sauce over the meat mixture and stir to combine.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">5. Cook the broccoli (optional)</span><span class="note">Steam the florets 4–5 minutes, until bright green and tender-crisp. Or microwave them in a covered bowl with a splash of water for 3–4 minutes.</span></span></label></li>
+<li><label class="item"><input type="checkbox"><span class="box" aria-hidden="true">✓</span><span class="txt"><span class="step-title">6. Serve</span><span class="note">Spoon the meat and sauce mixture over the rice and add the broccoli. Top with green onion and sesame seeds if desired.</span></span></label></li>
+</ol>
+</article>
+
+</main>
+<div id="shopbar" hidden><span id="shopn">0 selected</span><button id="shopcopy" type="button">Copy</button><a id="shopgo" class="go off" target="_blank" rel="noopener">Add to Reminders</a></div>
+<script>
+(function(){
+var CATS=["main","side","dessert","appetizer","drinks","breakfast"];
+var TAGS=CATS.concat(["beef","chicken","pork","sausage","steak","turkey","seafood","crockpot","one-pot"]);
+var LABEL={"crockpot":"Crockpot","one-pot":"One pot"};
+function nice(t){return LABEL[t]||t.charAt(0).toUpperCase()+t.slice(1)}
+var recipes=[].slice.call(document.querySelectorAll(".recipe"));
+recipes.sort(function(a,b){return a.dataset.title.localeCompare(b.dataset.title)});
+var toc=document.getElementById("toc"),chips=document.getElementById("chips"),q=document.getElementById("q"),empty=document.getElementById("empty");
+var STOP=["and","with","the","for","recipe","recipes"];
+function stem(w){w=w.toLowerCase();if(w.length>3&&w.slice(-3)==="ies")return w.slice(0,-3)+"y";if(w.length>3&&/(ches|shes|xes|oes)$/.test(w))return w.slice(0,-2);if(w.length>3&&w.slice(-1)==="s"&&w.slice(-2)!=="ss")return w.slice(0,-1);return w}
+function words(s){return (s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").match(/[a-z]+/g)||[]).map(stem)}
+function near(a,b){if(a===b)return true;var la=a.length,lb=b.length;if(Math.abs(la-lb)>1)return false;var i=0;while(i<la&&i<lb&&a[i]===b[i])i++;if(la===lb)return a.slice(i+1)===b.slice(i+1)||(a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2));if(la>lb)return a.slice(i+1)===b.slice(i);return b.slice(i+1)===a.slice(i)}
+var active="all",order=[];
+recipes.forEach(function(r){
+  var tags=(r.dataset.tags||"").split(/\s+/).filter(Boolean);
+  r._tags=tags;
+  r._name=words(r.dataset.title);r._tagw=words(tags.join(" "));r._ing=[];
+  [].forEach.call(r.querySelectorAll("ul .txt"),function(el){(el.textContent.normalize("NFD").replace(/[\u0300-\u036f]/g,"").match(/[A-Za-z]+/g)||[]).forEach(function(w){if(w.length>2)r._ing.push({s:stem(w),o:w.toLowerCase()})})});
+  var li=document.createElement("li"),a=document.createElement("a");
+  a.href="#"+r.id;
+  var s=document.createElement("span");s.textContent=r.dataset.title;a.appendChild(s);
+  var p=document.createElement("span");p.className="pills";
+  tags.forEach(function(t){var e=document.createElement("span");e.className="pill"+(t==="crockpot"||t==="one-pot"?" cook":"");e.textContent=nice(t);p.appendChild(e)});
+  var h=document.createElement("span");h.className="hint";a.appendChild(p);a.appendChild(h);li.appendChild(a);toc.appendChild(li);r._li=li;r._hint=h;
+  r.parentNode.appendChild(r);
+});
+[["Section",["all"].concat(CATS)],["Meat",["beef","chicken","pork","sausage","steak","turkey","seafood"]],["Method",["crockpot","one-pot"]]].forEach(function(g){
+  var row=document.createElement("div"),lab=document.createElement("span"),wrap=document.createElement("div");
+  row.className="crow";lab.className="clab";lab.textContent=g[0];wrap.className="cwrap";
+  g[1].forEach(function(t){
+    var b=document.createElement("button");b.type="button";b.className="chip";b.dataset.t=t;
+    b.textContent=t==="all"?"All":nice(t);b.setAttribute("aria-pressed",t==="all");
+    b.onclick=function(){active=t;[].forEach.call(chips.querySelectorAll(".chip"),function(c){c.setAttribute("aria-pressed",c.dataset.t===active)});run()};
+    wrap.appendChild(b);
+  });
+  row.appendChild(lab);row.appendChild(wrap);chips.appendChild(row);
+});
+function best(t,list,key){var b=0,hit=null;for(var i=0;i<list.length;i++){var w=key?list[i].s:list[i],sc=0;if(w===t)sc=4;else if(t.length>1&&w.indexOf(t)===0)sc=3;else if(t.length>2&&w.indexOf(t)>-1)sc=2;else if(t.length>3&&near(t,w))sc=1;if(sc>b){b=sc;hit=key?list[i].o:w}}return{sc:b,hit:hit}}
+function run(){
+  var terms=words(q.value).filter(function(t){return t.length>1&&STOP.indexOf(t)<0}),n=0,list=[];
+  recipes.forEach(function(r){
+    var ok=active==="all"||r._tags.indexOf(active)>-1,total=0,hints=[];
+    if(ok)terms.forEach(function(t){
+      var a=best(t,r._name),b=best(t,r._tagw),c=best(t,r._ing,1),sc=Math.max(a.sc*3,b.sc*2,c.sc);
+      if(!sc){ok=false;return}
+      total+=sc;
+      if(!a.sc&&!b.sc&&hints.indexOf(c.hit)<0)hints.push(c.hit);
+    });
+    r._score=ok?total:0;r._hint.textContent=ok&&hints.length?"Has "+hints.join(", "):"";
+    r._li.style.display=ok?"":"none";if(ok){n++;list.push(r)}
+  });
+  list.sort(function(a,b){return (terms.length?b._score-a._score:0)||a.dataset.title.localeCompare(b.dataset.title)});
+  var main=document.getElementById("top");
+  toc.innerHTML="";
+  if(terms.length){order=list;list.forEach(function(r){toc.appendChild(r._li)})}
+  else{
+    order=[];
+    CATS.concat(["other"]).forEach(function(g){
+      var m=list.filter(function(r){return g==="other"?!r._tags.some(function(t){return CATS.indexOf(t)>-1}):r._tags.indexOf(g)>-1});
+      if(!m.length)return;
+      var h=document.createElement("li");h.className="sec";h.textContent=g==="other"?"Other":nice(g);toc.appendChild(h);
+      m.forEach(function(r){var first=order.indexOf(r)<0;toc.appendChild(first?r._li:r._li.cloneNode(true));if(first)order.push(r)});
+    });
+  }
+  empty.style.display=n?"none":"block";
+}
+q.addEventListener("input",run);
+run();
+recipes.forEach(function(r){
+  var secs=r.querySelectorAll(".batch");
+  [].forEach.call(secs.length?secs:[r],function(c){
+    var hs=[].filter.call(c.children,function(e){return e.tagName==="H2"});
+    var hi=hs.filter(function(h){return /^ingredients/i.test(h.textContent)})[0],hx=hs.filter(function(h){return /^steps/i.test(h.textContent)})[0];
+    if(!hi||!hx)return;
+    var cols=document.createElement("div"),ci=document.createElement("div"),cs=document.createElement("div"),ol=hx.nextElementSibling,n=hi,nx;
+    cols.className="cols";ci.className="col-ing";cs.className="col-steps";
+    c.insertBefore(cols,hi);
+    while(n&&n!==hx){nx=n.nextSibling;ci.appendChild(n);n=nx}
+    cs.appendChild(hx);if(ol&&ol.tagName==="OL")cs.appendChild(ol);
+    cols.appendChild(ci);cols.appendChild(cs);
+  });
+});
+var shopping=false,SHORTCUT="Add to Groceries";
+function sel(){var r=current();return r?[].filter.call(r.querySelectorAll("ul .item input:checked"),function(c){return c.closest("li").offsetParent!==null}).map(function(c){return c.parentNode.querySelector(".txt").textContent.trim()}):[]}
+function upd(){var L=sel(),go=document.getElementById("shopgo");document.getElementById("shopn").textContent=L.length+" selected";if(L.length){go.href="shortcuts://run-shortcut?name="+encodeURIComponent(SHORTCUT)+"&input=text&text="+encodeURIComponent(L.join("\n"));go.classList.remove("off")}else{go.removeAttribute("href");go.classList.add("off")}}
+function setShop(on){
+  shopping=on;document.body.classList.toggle("shopping",on);document.getElementById("shopbar").hidden=!on;
+  [].forEach.call(document.querySelectorAll(".recipe ul input"),function(c){c.checked=false});
+  [].forEach.call(document.querySelectorAll(".shopbtn"),function(b){b.textContent=on?"✕ Done shopping":"🛒 Add to grocery list"});
+  upd();
+}
+recipes.forEach(function(r){var s=r.querySelector(".sub"),b=document.createElement("button");b.type="button";b.className="shopbtn";b.textContent="🛒 Add to grocery list";b.onclick=function(){setShop(!shopping)};if(s)s.insertAdjacentElement("afterend",b)});
+document.addEventListener("change",function(e){if(shopping&&e.target.matches(".recipe ul input"))upd()});
+document.getElementById("shopcopy").onclick=function(){var b=this,t=sel().join("\n");if(!t)return;try{navigator.clipboard.writeText(t).then(function(){b.textContent="Copied"},function(){b.textContent="Copy failed"})}catch(x){b.textContent="Copy failed"}setTimeout(function(){b.textContent="Copy"},1500)};
+var home=document.getElementById("home");
+function pg(cls,href,txt,sub){var a=document.createElement(href?"a":"span");a.className="pg "+cls;if(href)a.href=href;a.textContent=txt;if(sub){var s=document.createElement("small");s.textContent=sub;a.appendChild(s)}return a}
+function pagerList(r){return order.indexOf(r)>-1?order:recipes}
+function pager(r){
+  var old=r.querySelector(".pager");if(old)old.remove();
+  var list=pagerList(r),i=list.indexOf(r),pv=list[i-1],nx=list[i+1],nav=document.createElement("nav");
+  nav.className="pager";
+  nav.appendChild(pg("",pv?"#"+pv.id:"",pv?"\u2190 "+pv.dataset.title:""));
+  nav.appendChild(pg("mid","#contents","Contents",(i+1)+" of "+list.length));
+  nav.appendChild(pg("",nx?"#"+nx.id:"",nx?nx.dataset.title+" \u2192":""));
+  r.appendChild(nav);
+}
+function current(){var id=location.hash.slice(1);return recipes.filter(function(x){return x.id===id})[0]||null}
+function route(){
+  if(shopping)setShop(false);
+  var cur=current();
+  recipes.forEach(function(r){r.style.display=r===cur?"":"none"});
+  home.style.display=cur?"none":"";
+  if(cur)pager(cur);
+  document.title=cur?cur.dataset.title+" \u2013 Recipe Book":"Recipe Book";
+  window.scrollTo(0,0);
+}
+window.addEventListener("hashchange",route);
+var sx=0,sy=0;
+document.addEventListener("touchstart",function(e){sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+document.addEventListener("touchend",function(e){var r=current();if(!r)return;var dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)<90||Math.abs(dx)<2*Math.abs(dy))return;var list=pagerList(r),t=list[list.indexOf(r)+(dx<0?1:-1)];if(t)location.hash=t.id},{passive:true});
+route();
+})();
+</script>
+</body>
+</html>
