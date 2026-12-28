@@ -1,0 +1,22 @@
+name = "me-recipes"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# Static frontend (public/) is served through env.ASSETS.
+# run_worker_first = true sends every request through src/index.js, which
+# handles /api/* and falls back to env.ASSETS.fetch(request) for everything else.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+# Recipe storage. Replace the id with the output of:
+#   npx wrangler kv namespace create RECIPES_KV
+[[kv_namespaces]]
+binding = "RECIPES_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+# Optional, for `wrangler dev --remote` against a separate preview namespace:
+# preview_id = "REPLACE_WITH_PREVIEW_NAMESPACE_ID"
+
+# Secret (never commit): npx wrangler secret put RECIPE_WRITE_KEY
+# Local dev: put RECIPE_WRITE_KEY=... in .dev.vars (git-ignored).
