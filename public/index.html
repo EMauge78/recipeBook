@@ -127,7 +127,7 @@ ul,ol{list-style:none;margin:0;padding:0}
 .sheet label.f{display:block;margin:14px 0 6px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .sheet input[type=password],.sheet input[type=text],.sheet textarea{display:block;width:100%;font:inherit;font-size:16px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}
 .sheet input:focus,.sheet textarea:focus{outline:none;border-color:var(--green)}
-.sheet textarea{min-height:220px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.45}
+.sheet textarea{min-height:220px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;line-height:1.4}
 .sheet .chk{display:block;margin-top:12px;font-size:15px}
 .fmt{margin-top:8px;font-size:14px;color:var(--muted)}
 .fmt summary{cursor:pointer}
@@ -159,6 +159,14 @@ ul,ol{list-style:none;margin:0;padding:0}
 .trow{display:flex;gap:8px;align-items:flex-start;margin-bottom:6px}
 .tgl{flex:none;width:58px;padding-top:7px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .tchips{display:flex;flex-wrap:wrap;gap:6px}
+/* iPhone/Safari hardening */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow-x:clip}
+.txt,.note,.step-title,.dish,.tip,.sub,.hint,.toc li a span,.xrow code,.tpick label span,.msg{overflow-wrap:anywhere}
+.sheet,.sheet *{max-width:100%}
+.sheet input[type=password],.sheet input[type=text],.sheet textarea,.sheet select{-webkit-appearance:none;appearance:none}
+.sheet select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px}
+#q{-webkit-appearance:none;appearance:none;font-size:16px}
 </style>
 </head>
 <body>
