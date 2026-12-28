@@ -119,8 +119,8 @@ ul,ol{list-style:none;margin:0;padding:0}
 .xrow code{flex:1;min-width:0;word-break:break-all;font-size:12px}
 .xlab{font-weight:600}
 .xrow .chip{padding:4px 10px;font-size:13px}
-#drawer{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(58,46,36,.5)}
-#drawer[hidden]{display:none}
+#drawer,#tagdrawer{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(58,46,36,.5)}
+#drawer[hidden],#tagdrawer[hidden]{display:none}
 .sheet{width:100%;max-width:720px;max-height:94vh;max-height:94dvh;overflow:auto;background:var(--bg);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 20px rgba(58,46,36,.3)}
 .dhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .dhead h2{margin:0;font-size:24px;color:var(--green);font-style:italic}
@@ -143,6 +143,19 @@ ul,ol{list-style:none;margin:0;padding:0}
 .preview .recipe{animation:none;border-top:0}
 .btn[hidden]{display:none}
 .btn.danger{border-color:#9B2C1F;color:#9B2C1F}
+.addrow .shopbtn{margin:0 4px 8px}
+.sheet select{display:block;width:100%;font:inherit;font-size:16px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}
+.tlist{display:flex;flex-wrap:wrap;gap:6px}
+.tlist .chip{font-size:13px;padding:4px 10px}
+.tlist .chip b{font-weight:400;opacity:.7;margin-left:4px}
+.tpick{max-height:230px;overflow:auto;padding:6px 12px;border:2px solid var(--line);border-radius:12px;background:var(--surface)}
+.tpick label{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:16px}
+.tpick label small{color:var(--muted);margin-left:auto;font-size:12px}
+.tall{float:right;text-transform:none;letter-spacing:0}
+.tall .chip{padding:2px 10px;font-size:12px}
+#tres ul{list-style:disc;padding-left:20px;margin-top:10px;font-size:15px}
+#tres li{margin-bottom:4px}
+#tres .arrow{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -159,7 +172,7 @@ ul,ol{list-style:none;margin:0;padding:0}
 
 <ul class="toc" id="toc"></ul>
 <p class="empty" id="empty">Loading recipes…</p>
-<p class="addrow"><button type="button" class="shopbtn" id="addopen">＋ Add recipe</button></p>
+<p class="addrow"><button type="button" class="shopbtn" id="addopen">＋ Add recipe</button> <button type="button" class="shopbtn" id="tagopen">🏷 Manage tags</button></p>
 </div>
 
 <div id="host"></div>
@@ -209,6 +222,24 @@ Keeps 2 days in the fridge.</pre>
 </div>
 </div>
 
+<div id="tagdrawer" hidden>
+<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ttitle">
+<header class="dhead"><h2 id="ttitle">Manage tags</h2><button type="button" class="btn" id="tclose">Close</button></header>
+<label class="f" for="tkey">Passcode</label>
+<input id="tkey" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Write key (kept in memory only)">
+<label class="f">Your tags (tap to rename)</label>
+<div class="tlist" id="tlist"></div>
+<label class="f" for="tops">Action</label>
+<select id="tops"><option value="rename">Rename a tag everywhere</option><option value="add">Add a tag to selected recipes</option><option value="remove">Remove a tag from recipes</option></select>
+<div id="tfromwrap"><label class="f" for="tfrom">Tag</label><select id="tfrom"></select></div>
+<div id="ttowrap"><label class="f" for="tto" id="ttolabel">New name</label><input id="tto" type="text" list="tdl" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. bacon"><datalist id="tdl"></datalist></div>
+<div id="trecwrap"><label class="f">Recipes <span class="tall"><button type="button" class="chip" id="tallbtn">All</button> <button type="button" class="chip" id="tnonebtn">None</button></span></label><div class="tpick" id="tpick"></div></div>
+<div class="btnrow"><button type="button" class="btn" id="tprev" disabled>Preview changes</button><button type="button" class="btn primary" id="tapply" disabled>Apply</button></div>
+<div class="msg" id="tmsg" role="status" aria-live="polite"></div>
+<div id="tres"></div>
+</div>
+</div>
+
 <script>
 (function(){
 "use strict";
@@ -216,7 +247,8 @@ document.documentElement.className=document.documentElement.className.replace("n
 
 /* ---------- constants ---------- */
 var CATS=["main","side","dessert","appetizer","drinks","breakfast"];
-var BASE_GROUPS=[["Section",CATS],["Meat",["beef","chicken","pork","sausage","steak","turkey","seafood"]],["Method",["crockpot","one-pot"]]];
+var OPTIONAL=["bacon","ham","lamb","fish","shrimp","salmon"]; // meat chips shown only when a recipe uses them
+var BASE_GROUPS=[["Section",CATS],["Meat",["beef","chicken","pork","sausage","steak","turkey","seafood"].concat(OPTIONAL)],["Method",["crockpot","one-pot"]]];
 var KNOWN=[].concat.apply([],BASE_GROUPS.map(function(g){return g[1]}));
 var LABEL={"crockpot":"Crockpot","one-pot":"One pot"};
 var STOP=["and","with","the","for","recipe","recipes"];
@@ -286,7 +318,8 @@ function decorate(list){
 function buildChips(){
   var extra=[];entries.forEach(function(r){(r.tags||[]).forEach(function(t){if(KNOWN.indexOf(t)<0&&extra.indexOf(t)<0)extra.push(t)})});
   extra.sort();
-  groups=BASE_GROUPS.concat(extra.length?[["More",extra]]:[]);
+  var used={};entries.forEach(function(r){(r.tags||[]).forEach(function(t){used[t]=1})});
+  groups=BASE_GROUPS.map(function(g){return [g[0],g[1].filter(function(t){return OPTIONAL.indexOf(t)<0||used[t]})]}).concat(extra.length?[["More",extra]]:[]);
   var old=fsel;fsel={};chips.innerHTML="";
   groups.forEach(function(g){
     var row=el("div","crow"),wrap=el("div","cwrap");fsel[g[0]]=(old[g[0]]||[]).filter(function(t){return g[1].indexOf(t)>-1});
@@ -454,7 +487,7 @@ window.addEventListener("hashchange",route);
 var sx=0,sy=0;
 document.addEventListener("touchstart",function(e){sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
 document.addEventListener("touchend",function(e){
-  if($("drawer").hidden===false)return;
+  if($("drawer").hidden===false||$("tagdrawer").hidden===false)return;
   var art=current();if(!art)return;var dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;
   if(Math.abs(dx)<90||Math.abs(dx)<2*Math.abs(dy))return;
   var cur=entryOf(decodeURIComponent(location.hash.slice(1)));if(!cur)return;
@@ -549,6 +582,104 @@ dsave.onclick=function(){
     var slug=o.data.slug;msg("good",(o.data.created?"Saved: ":"Replaced: ")+slug,o.data.warnings);
     delete cache[slug];
     refresh().then(function(){setTimeout(function(){closeDrawer();location.hash=slug;dmd.value="";dslug.value="";dover.checked=false;msg("");sync()},600)});
+  });
+};
+
+/* ---------- Manage tags ---------- */
+var tdr=$("tagdrawer"),tkey=$("tkey"),top_=$("tops"),tfrom=$("tfrom"),tto=$("tto"),tpick=$("tpick"),tmsg=$("tmsg"),tres=$("tres"),tprev=$("tprev"),tapply=$("tapply"),tbusy=false,tLast=null;
+function tmsgSet(kind,text,list){tmsg.className="msg"+(kind?" "+kind:"");tmsg.textContent=text||"";if(list&&list.length){var ul=el("ul");list.forEach(function(t){ul.appendChild(el("li",null,t))});tmsg.appendChild(ul)}}
+function tagCounts(){var c={};entries.forEach(function(r){(r.tags||[]).forEach(function(t){c[t]=(c[t]||0)+1})});return c}
+function tsync(){var ok=tkey.value.length>0&&!tbusy&&source==="kv";tprev.disabled=!ok;tapply.disabled=!ok}
+function tRender(){
+  var c=tagCounts(),tags=Object.keys(c).sort(),op=top_.value,keep=tfrom.value;
+  var tl=$("tlist");tl.innerHTML="";
+  tags.forEach(function(t){var b=el("button","chip",nice(t));b.type="button";b.appendChild(el("b",null,String(c[t])));b.onclick=function(){top_.value="rename";tRender();tfrom.value=t;tRender();tto.focus()};tl.appendChild(b)});
+  tfrom.innerHTML="";tags.forEach(function(t){var o=el("option",null,t+" ("+c[t]+")");o.value=t;tfrom.appendChild(o)});
+  if(keep&&c[keep])tfrom.value=keep;
+  var dl=$("tdl");dl.innerHTML="";tags.forEach(function(t){var o=el("option");o.value=t;dl.appendChild(o)});
+  $("tfromwrap").hidden=op==="add";$("ttowrap").hidden=op==="remove";$("trecwrap").hidden=op==="rename";
+  $("ttolabel").textContent=op==="add"?"Tag to add":"New name";
+  tpick.innerHTML="";
+  if(op!=="rename"){
+    entries.filter(function(r){return op==="add"||(r.tags||[]).indexOf(tfrom.value)>-1}).forEach(function(r){
+      var lb=el("label"),cb=el("input");cb.type="checkbox";cb.value=r.slug;cb.checked=op==="remove";lb.appendChild(cb);lb.appendChild(el("span",null,r.title));
+      lb.appendChild(el("small",null,(r.tags||[]).join(", ")));tpick.appendChild(lb);
+    });
+    if(!tpick.children.length)tpick.appendChild(el("p","note","No recipes have this tag."));
+  }
+  tsync();
+}
+function tChecked(){return [].map.call(tpick.querySelectorAll("input:checked"),function(c){return c.value})}
+function openTags(){
+  lastFocus=document.activeElement;tkey.value=dkey.value;tres.innerHTML="";tdr.hidden=false;document.body.style.overflow="hidden";
+  tRender();tsync();
+  tmsgSet(source==="kv"?"":"bad",source==="kv"?"":"KV is empty. Import your recipes first (Add recipe \u2192 Import starter recipes).");
+  (tkey.value?top_:tkey).focus();
+}
+function closeTags(){tdr.hidden=true;document.body.style.overflow="";if(lastFocus&&lastFocus.focus)lastFocus.focus()}
+$("tagopen").onclick=openTags;$("tclose").onclick=closeTags;
+tdr.addEventListener("mousedown",function(e){if(e.target===tdr)closeTags()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!tdr.hidden)closeTags()});
+top_.onchange=function(){tres.innerHTML="";tmsgSet("");tRender()};
+tfrom.onchange=function(){tres.innerHTML="";tRender()};
+$("tallbtn").onclick=function(){[].forEach.call(tpick.querySelectorAll("input"),function(c){c.checked=true})};
+$("tnonebtn").onclick=function(){[].forEach.call(tpick.querySelectorAll("input"),function(c){c.checked=false})};
+tkey.addEventListener("input",function(){dkey.value=tkey.value;tsync();sync()});
+dkey.addEventListener("input",function(){tkey.value=dkey.value});
+function tBody(dry){
+  var op=top_.value,b={op:op,dryRun:dry};
+  if(op==="rename"){b.from=tfrom.value;b.to=tto.value.trim()}
+  else if(op==="add"){b.tag=tto.value.trim();b.slugs=tChecked()}
+  else{b.tag=tfrom.value;b.slugs=tChecked()}
+  return b;
+}
+function tValid(b){
+  if(b.op==="rename"&&(!b.from||!b.to)){return "Choose a tag and type its new name."}
+  if(b.op==="add"&&!b.tag){return "Type the tag to add."}
+  if(b.op==="add"&&!b.slugs.length){return "Tick at least one recipe."}
+  if(b.op==="remove"&&(!b.tag||!b.slugs.length)){return "Choose a tag and tick at least one recipe."}
+  return "";
+}
+function tCall(b){
+  return fetch("/api/tags",{method:"POST",headers:{"content-type":"application/json","x-recipe-key":tkey.value},body:JSON.stringify(b)})
+  .then(function(res){return res.json().catch(function(){return{}}).then(function(d){return{res:res,data:d}})})
+  .catch(function(){return{res:{status:0,ok:false},data:{message:"Network error. Try again."}}});
+}
+function tFail(o){tmsgSet("bad",o.res.status===401?"Passcode rejected.":(o.data.message||"Request failed ("+o.res.status+")."))}
+function tShow(list){
+  tres.innerHTML="";var ul=el("ul");
+  list.forEach(function(a){var li=el("li");li.appendChild(el("b",null,a.title+": "));li.appendChild(document.createTextNode((a.before||[]).join(", ")||"(none)"));li.appendChild(el("span","arrow"," \u2192 "));li.appendChild(document.createTextNode((a.after||[]).join(", ")||"(none)"));ul.appendChild(li)});
+  tres.appendChild(ul);
+}
+tprev.onclick=function(){
+  var b=tBody(true),bad=tValid(b);if(bad){tmsgSet("bad",bad);return}
+  tbusy=true;tsync();tmsgSet("","Checking\u2026");
+  tCall(b).then(function(o){tbusy=false;tsync();
+    if(!o.res.ok||!o.data.ok){tFail(o);return}
+    var n=o.data.affected.length;tShow(o.data.affected);
+    tmsgSet(n?"good":"","Preview only \u2014 nothing saved. "+(n?n+" recipe"+(n>1?"s":"")+" would change.":"No recipes would change."));
+  });
+};
+tapply.onclick=function(){
+  var b=tBody(true),bad=tValid(b);if(bad){tmsgSet("bad",bad);return}
+  tbusy=true;tsync();tmsgSet("","Checking\u2026");
+  tCall(b).then(function(o){
+    if(!o.res.ok||!o.data.ok){tbusy=false;tsync();tFail(o);return}
+    var n=o.data.affected.length;tShow(o.data.affected);
+    if(!n){tbusy=false;tsync();tmsgSet("","No recipes would change.");return}
+    if(!confirm("Change "+n+" recipe"+(n>1?"s":"")+"? This updates them permanently.")){tbusy=false;tsync();tmsgSet("","Cancelled. Nothing was saved.");return}
+    var done=0,notes=[];b.dryRun=false;
+    (function loop(){
+      tmsgSet("","Saving\u2026 "+done+" of "+n);
+      tCall(b).then(function(r){
+        if(!r.res.ok||!r.data.ok){tbusy=false;tsync();tFail(r);return}
+        done+=r.data.changed;notes=notes.concat(r.data.notes||[]);
+        if(r.data.remaining>0&&r.data.changed>0)return loop();
+        tbusy=false;tsync();cache={};
+        tmsgSet("good","Updated "+done+" recipe"+(done===1?"":"s")+".",notes);
+        refresh().then(function(){tRender()});
+      });
+    })();
   });
 };
 })();

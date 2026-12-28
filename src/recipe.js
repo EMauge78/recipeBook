@@ -323,7 +323,7 @@ function metaFromPreamble(lines, meta) {
   return rest;
 }
 
-const normTag = (t) => String(t).toLowerCase().replace(/^#/, "").trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+export const normTag = (t) => String(t).toLowerCase().replace(/^#/, "").trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 function toStr(v) {
   if (v === undefined || v === null) return "";
@@ -483,4 +483,34 @@ export function ingredientsText(r, { batch = 1, sections = false } = {}) {
     lines.push(...e.items);
   }
   return lines.join("\n");
+}
+
+/* ---------- bulk tag editing ---------- */
+
+/** Rewrite (or add) the tags line in a recipe's Markdown, leaving everything else untouched. */
+export function setTagsInMarkdown(md, tags) {
+  const line = `tags: [${tags.join(", ")}]`;
+  const text = String(md || "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const m = text.match(/^(\s*)---[ \t]*\n([\s\S]*?)\n(---|\.\.\.)[ \t]*(\n|$)/);
+  if (!m) return `---\n${line}\n---\n` + text;
+  const lines = m[2].split("\n"), out = [];
+  let done = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*(?:tags?|categories|category)\s*:/i.test(lines[i])) {
+      while (i + 1 < lines.length && /^\s*-\s+/.test(lines[i + 1])) i++;
+      if (!done) { out.push(line); done = true; }
+      continue;
+    }
+    out.push(lines[i]);
+  }
+  if (!done) out.push(line);
+  return `${m[1]}---\n${out.join("\n")}\n---${m[4]}` + text.slice(m[0].length);
+}
+
+/** Returns { recipe, rawUpdated }. rawMarkdown is only changed if it re-parses to exactly the new tags. */
+export function retag(recipe, tags) {
+  const md = setTagsInMarkdown(recipe.rawMarkdown, tags);
+  const chk = parseRecipe(md, { slug: recipe.slug });
+  const rawUpdated = chk.ok && JSON.stringify(chk.recipe.tags) === JSON.stringify(tags);
+  return { recipe: { ...recipe, tags, rawMarkdown: rawUpdated ? md : recipe.rawMarkdown }, rawUpdated };
 }

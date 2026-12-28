@@ -1,11 +1,12 @@
 // M & E Recipes: Cloudflare Worker (Static Assets + KV).
 // Bindings: ASSETS (static files), RECIPES_KV (KV namespace), RECIPE_WRITE_KEY (secret).
 
-import { parseRecipe, summarize, keywordsOf, ingredientsText, isValidSlug } from "./recipe.js";
+import { parseRecipe, summarize, keywordsOf, ingredientsText, isValidSlug, normTag, retag, LIMITS } from "./recipe.js";
 
 const PREFIX = "recipe:";
 const INDEX_KEY = "_index";
 const MAX_BODY = 300 * 1024;
+const TAG_BATCH = 20; // recipes rewritten per request (keeps well under the free-plan subrequest limit)
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
@@ -122,6 +123,64 @@ async function createOrPreview(request, env) {
   return json({ ok: true, slug: recipe.slug, created: !exists, overwritten: exists, url: `/#${recipe.slug}`, recipe: summarize(recipe), warnings: parsed.warnings }, exists ? 200 : 201);
 }
 
+
+async function tagOp(request, env) {
+  const denied = await authorize(request, env);
+  if (denied) return denied;
+  let body;
+  try { body = JSON.parse(await request.text()); } catch { return err(400, "bad_json", "Body must be valid JSON."); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return err(400, "bad_json", "Body must be a JSON object.");
+  const { op, dryRun = false } = body;
+  if (!["rename", "add", "remove"].includes(op)) return err(400, "bad_request", "`op` must be rename, add or remove.");
+  if (typeof dryRun !== "boolean") return err(400, "bad_request", "`dryRun` must be a boolean.");
+  const tagOf = (v) => (typeof v === "string" ? normTag(v) : "");
+  const okTag = (t) => t && t.length <= 30;
+  let slugs = null;
+  if (body.slugs !== undefined) {
+    if (!Array.isArray(body.slugs) || body.slugs.length > 500 || !body.slugs.every(isValidSlug)) return err(400, "bad_request", "`slugs` must be an array of valid slugs.");
+    slugs = new Set(body.slugs);
+  }
+  const idx = await readIndex(env);
+  let match, next;
+  if (op === "rename") {
+    const from = tagOf(body.from), to = tagOf(body.to);
+    if (!okTag(from) || !okTag(to)) return err(422, "invalid_tag", "`from` and `to` must be non-empty tags of at most 30 characters.");
+    if (from === to) return err(422, "invalid_tag", "The new name is the same as the old one.");
+    match = (e) => e.tags.includes(from) && (!slugs || slugs.has(e.slug));
+    next = (tags) => [...new Set(tags.map((t) => (t === from ? to : t)))];
+  } else {
+    const tag = tagOf(body.tag);
+    if (!okTag(tag)) return err(422, "invalid_tag", "`tag` must be a non-empty tag of at most 30 characters.");
+    if (op === "add") {
+      if (!slugs || !slugs.size) return err(422, "invalid_request", "`slugs` is required to add a tag.");
+      match = (e) => slugs.has(e.slug) && !e.tags.includes(tag);
+      next = (tags) => [...tags, tag];
+    } else {
+      match = (e) => e.tags.includes(tag) && (!slugs || slugs.has(e.slug));
+      next = (tags) => tags.filter((t) => t !== tag);
+    }
+  }
+  const affected = idx.filter(match).map((e) => ({ slug: e.slug, title: e.title, before: e.tags, after: next(e.tags) }));
+  if (dryRun) return json({ ok: true, dryRun: true, op, affected, changed: 0, remaining: 0 });
+
+  const batch = affected.slice(0, TAG_BATCH), notes = [], now = new Date().toISOString();
+  let changed = 0;
+  for (const a of batch) {
+    if (a.after.length > LIMITS.tags) { notes.push(`${a.title}: skipped (more than ${LIMITS.tags} tags)`); continue; }
+    const r = await getRecipe(env, a.slug);
+    if (!r) continue;
+    const { recipe, rawUpdated } = retag(r, a.after);
+    recipe.updatedAt = now;
+    await env.RECIPES_KV.put(recipeKey(a.slug), JSON.stringify(recipe));
+    const i = idx.findIndex((e) => e.slug === a.slug);
+    if (i > -1) idx[i] = indexEntry(recipe);
+    if (!rawUpdated) notes.push(`${a.title}: tags changed, but its saved Markdown could not be rewritten safely; edit it manually if you reopen it.`);
+    changed++;
+  }
+  if (changed) await env.RECIPES_KV.put(INDEX_KEY, JSON.stringify(idx));
+  return json({ ok: true, op, changed, remaining: affected.length - batch.length, notes });
+}
+
 async function deleteRecipe(request, env, slug) {
   const denied = await authorize(request, env);
   if (denied) return denied;
@@ -158,6 +217,11 @@ async function handleApi(request, env, url) {
     if (method === "GET" || method === "HEAD") return json(await readIndex(env));
     if (method === "POST") return createOrPreview(request, env);
     return allow("GET", "POST");
+  }
+
+  if (parts[0] === "tags" && parts.length === 1) {
+    if (method !== "POST") return allow("POST");
+    return tagOp(request, env);
   }
 
   if (parts[0] === "reindex" && parts.length === 1) {

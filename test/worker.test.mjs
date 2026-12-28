@@ -84,3 +84,59 @@ test("index self-heals after a bulk import without _index", async () => {
   e.RECIPES_KV.m.delete("_index");
   assert.equal((await (await call(e, "/api/recipes")).json()).length, 1);
 });
+
+const mk = (title, tags) => `---\ntitle: ${title}\ntags: [${tags}]\n---\n## Ingredients\n- a\n## Steps\n1. b`;
+const tagpost = (e, body, key = "s3cret") => call(e, "/api/tags", { method: "POST", headers: { ...(key ? { "x-recipe-key": key } : {}) }, body: JSON.stringify(body) });
+
+test("bulk tags: rename, add, remove, dry run, auth, validation", async () => {
+  const e = env();
+  await post(e, { markdown: mk("Ribs", "main, pork") });
+  await post(e, { markdown: mk("Dates", "appetizer, pork") });
+  await post(e, { markdown: mk("Salad", "side") });
+
+  assert.equal((await tagpost(e, { op: "rename", from: "pork", to: "bacon" }, null)).status, 401);
+  assert.equal((await tagpost(e, { op: "nope" })).status, 400);
+  assert.equal((await tagpost(e, { op: "rename", from: "pork", to: "pork" })).status, 422);
+  assert.equal((await tagpost(e, { op: "add", tag: "x" })).status, 422);
+
+  const dry = await (await tagpost(e, { op: "rename", from: "pork", to: "Bacon", dryRun: true })).json();
+  assert.deepEqual(dry.affected.map((a) => [a.slug, a.after.join()]).sort(), [["dates", "appetizer,bacon"], ["ribs", "main,bacon"]]);
+  assert.equal((await (await call(e, "/api/recipes/ribs")).json()).tags.includes("pork"), true, "dry run must not write");
+
+  const res = await (await tagpost(e, { op: "rename", from: "pork", to: "Bacon" })).json();
+  assert.equal(res.changed, 2);
+  assert.equal(res.remaining, 0);
+  const ribs = await (await call(e, "/api/recipes/ribs")).json();
+  assert.deepEqual(ribs.tags, ["main", "bacon"]);
+  assert.match(ribs.rawMarkdown, /tags: \[main, bacon\]/);
+  assert.match(ribs.rawMarkdown, /title: Ribs/);
+  const idx = await (await call(e, "/api/recipes")).json();
+  assert.deepEqual(idx.find((x) => x.slug === "dates").tags, ["appetizer", "bacon"]);
+
+  await tagpost(e, { op: "add", tag: "quick", slugs: ["salad", "ribs"] });
+  assert.deepEqual((await (await call(e, "/api/recipes/salad")).json()).tags, ["side", "quick"]);
+  await tagpost(e, { op: "remove", tag: "quick", slugs: ["ribs"] });
+  assert.deepEqual((await (await call(e, "/api/recipes/ribs")).json()).tags, ["main", "bacon"]);
+  await tagpost(e, { op: "remove", tag: "quick" });
+  assert.deepEqual((await (await call(e, "/api/recipes/salad")).json()).tags, ["side"]);
+});
+
+test("bulk tags: markdown without front matter, merge duplicates, batching", async () => {
+  const e = env();
+  await post(e, { markdown: "# Plain\n\n## Ingredients\n- a\n## Steps\n1. b" });
+  await post(e, { markdown: mk("Both", "pork, bacon") });
+  await tagpost(e, { op: "add", tag: "pork", slugs: ["plain"] });
+  const plain = await (await call(e, "/api/recipes/plain")).json();
+  assert.deepEqual(plain.tags, ["pork"]);
+  assert.match(plain.rawMarkdown, /^---\ntags: \[pork\]\n---\n# Plain/);
+  await tagpost(e, { op: "rename", from: "pork", to: "bacon" });
+  assert.deepEqual((await (await call(e, "/api/recipes/both")).json()).tags, ["bacon"]);
+
+  for (let i = 0; i < 25; i++) await post(e, { markdown: mk("R" + i, "old"), slug: "r" + i });
+  const r1 = await (await tagpost(e, { op: "rename", from: "old", to: "new" })).json();
+  assert.equal(r1.changed, 20);
+  assert.equal(r1.remaining, 5);
+  const r2 = await (await tagpost(e, { op: "rename", from: "old", to: "new" })).json();
+  assert.equal(r2.changed, 5);
+  assert.equal(r2.remaining, 0);
+});

@@ -70,6 +70,7 @@ https://<your-worker>.workers.dev/api/recipes/<slug>/ingredients
 | `GET /api/recipes/:slug/ingredients` | – | Plain-text list (see above) |
 | `POST /api/recipes` | `x-recipe-key` | `{ markdown, slug?, overwrite?, dryRun? }` → 201 created / 200 overwritten / 200 dry-run preview / 409 `slug_exists` / 422 `invalid_recipe` (with `errors[]`) |
 | `DELETE /api/recipes/:slug` | `x-recipe-key` | |
+| `POST /api/tags` | `x-recipe-key` | Bulk tags: `{ op: "rename"\|"add"\|"remove", from?, to?, tag?, slugs?, dryRun? }`; updates up to 20 recipes per call and returns `remaining` |
 | `POST /api/reindex` | `x-recipe-key` | Rebuilds the cached list from the recipe keys (rarely needed) |
 
 ```bash
