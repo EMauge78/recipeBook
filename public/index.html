@@ -141,6 +141,7 @@ ul,ol{list-style:none;margin:0;padding:0}
 .msg ul{list-style:disc;padding-left:20px;margin-top:4px}
 .preview:not(:empty){margin-top:14px;border-top:2px dashed var(--line)}
 .preview .recipe{animation:none;border-top:0}
+.btn[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -171,6 +172,7 @@ ul,ol{list-style:none;margin:0;padding:0}
 <header class="dhead"><h2 id="dtitle">Add a recipe</h2><button type="button" class="btn" id="dclose">Close</button></header>
 <label class="f" for="dkey">Passcode</label>
 <input id="dkey" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Write key (kept in memory only)">
+<div class="btnrow"><button type="button" class="btn primary" id="dimport" hidden>Import starter recipes to KV</button></div>
 <label class="f" for="dmd">Recipe Markdown</label>
 <textarea id="dmd" spellcheck="false" placeholder="Paste Markdown here (optional front matter, then ## Ingredients and ## Steps)"></textarea>
 <details class="fmt"><summary>Markdown format</summary>
@@ -238,7 +240,7 @@ var cache={};            // slug -> full recipe
 var order=[];            // current list order for pager/swipe
 var fsel={},groups=[];
 var source="kv";         // "kv" | "seed"
-var routeTok=0;
+var routeTok=0,seedList=[];
 
 /* ---------- data loading ---------- */
 function getJSON(url){return fetch(url,{headers:{accept:"application/json"}}).then(function(r){if(!r.ok)throw new Error(url+" "+r.status);return r.json()})}
@@ -254,7 +256,7 @@ function loadIndex(){
   }).catch(function(){
     // KV empty (first boot) or unreachable: fall back to the bundled seed list.
     return getJSON("/seed.json").then(function(seed){
-      source="seed";cache={};
+      source="seed";cache={};seedList=seed;
       return seed.map(function(r){cache[r.slug]=r;return{slug:r.slug,title:r.title,tags:r.tags,servings:r.servings,prepTime:r.prepTime,cookTime:r.cookTime,updatedAt:r.updatedAt,keywords:kwOf(r)}});
     }).catch(function(){return []});
   });
@@ -474,8 +476,9 @@ function msg(kind,text,list){
   if(list&&list.length){var ul=el("ul");list.forEach(function(t){ul.appendChild(el("li",null,t))});dmsg.appendChild(ul)}
 }
 function sync(){var ok=dmd.value.trim().length>0&&dkey.value.length>0&&!busy;dprev.disabled=!ok;dsave.disabled=!ok}
+function syncImport(){var b=$("dimport");b.hidden=source!=="seed"||!seedList.length;b.textContent="Import "+seedList.length+" starter recipes to KV"}
 function openDrawer(){lastFocus=document.activeElement;drawer.hidden=false;document.body.style.overflow="hidden";sync();
-  if(source==="seed")msg("bad","KV is empty, so the bundled starter recipes are showing. Import them first (see README: seed-kv), or they will disappear from the list once you save a new recipe.");(dkey.value?dmd:dkey).focus()}
+  syncImport();if(source==="seed")msg("bad","KV is empty, so the bundled starter recipes are showing. Tap \u201CImport starter recipes\u201D first, or they will disappear once you save a new recipe.");(dkey.value?dmd:dkey).focus()}
 function closeDrawer(){drawer.hidden=true;document.body.style.overflow="";if(lastFocus&&lastFocus.focus)lastFocus.focus()}
 $("addopen").onclick=openDrawer;$("dclose").onclick=closeDrawer;
 drawer.addEventListener("mousedown",function(e){if(e.target===drawer)closeDrawer()});
@@ -495,6 +498,20 @@ function fail(o){
   else if(o.res.status===409)msg("bad","That slug already exists. Tick \u201CReplace existing recipe\u201D to overwrite it, or enter a different slug.")
   else msg("bad",d.message||("Request failed ("+o.res.status+")."),d.errors);
 }
+$("dimport").onclick=function(){
+  if(!dkey.value){msg("bad","Enter your passcode first.");return}
+  var list=seedList.slice(),done=0,skipped=0;busy=true;sync();$("dimport").disabled=true;
+  function next(){
+    if(!list.length){busy=false;sync();$("dimport").disabled=false;msg("good","Imported "+done+" recipes"+(skipped?" ("+skipped+" already existed)":"")+".");refresh();return}
+    var r=list.shift();msg("","Importing "+(done+skipped+1)+" of "+seedList.length+": "+r.title+"\u2026");
+    fetch("/api/recipes",{method:"POST",headers:{"content-type":"application/json","x-recipe-key":dkey.value},body:JSON.stringify({markdown:r.rawMarkdown,slug:r.slug,overwrite:false,dryRun:false})})
+    .then(function(res){if(res.status===401){busy=false;sync();$("dimport").disabled=false;msg("bad","Passcode rejected. Nothing more was imported.");return}
+      if(res.status===409)skipped++;else if(res.ok)done++;else{busy=false;sync();$("dimport").disabled=false;msg("bad","Import stopped at \u201C"+r.title+"\u201D (error "+res.status+").");return}
+      next()})
+    .catch(function(){busy=false;sync();$("dimport").disabled=false;msg("bad","Network error. Try again.")});
+  }
+  next();
+};
 dprev.onclick=function(){
   dbox.innerHTML="";
   post(true).then(function(o){
