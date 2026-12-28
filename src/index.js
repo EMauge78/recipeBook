@@ -6,6 +6,8 @@ import { parseRecipe, summarize, keywordsOf, ingredientsText, isValidSlug, normT
 const PREFIX = "recipe:";
 const INDEX_KEY = "_index";
 const MAX_BODY = 300 * 1024;
+const GROUPS_KEY = "_taggroups";
+const TAG_GROUPS = ["section", "meat", "method", "more"];
 const TAG_BATCH = 20; // recipes rewritten per request (keeps well under the free-plan subrequest limit)
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
@@ -181,6 +183,31 @@ async function tagOp(request, env) {
   return json({ ok: true, op, changed, remaining: affected.length - batch.length, notes });
 }
 
+async function readTagGroups(env) {
+  const v = await env.RECIPES_KV.get(GROUPS_KEY, "json");
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+
+// Which filter category a tag belongs to: section | meat | method | more. "default" removes the override.
+async function setTagGroup(request, env) {
+  const denied = await authorize(request, env);
+  if (denied) return denied;
+  let body;
+  try { body = JSON.parse(await request.text()); } catch { return err(400, "bad_json", "Body must be valid JSON: { tag, group }."); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return err(400, "bad_json", "Body must be a JSON object.");
+  const tag = typeof body.tag === "string" ? normTag(body.tag) : "";
+  if (!tag || tag.length > 30) return err(422, "invalid_tag", "`tag` must be a non-empty tag of at most 30 characters.");
+  if (![...TAG_GROUPS, "default"].includes(body.group)) return err(422, "invalid_group", `\`group\` must be one of ${TAG_GROUPS.join(", ")} or default.`);
+  const cfg = await readTagGroups(env);
+  if (body.group === "default") delete cfg[tag];
+  else {
+    if (!(tag in cfg) && Object.keys(cfg).length >= 300) return err(422, "too_many", "Too many tag category overrides.");
+    cfg[tag] = body.group;
+  }
+  await env.RECIPES_KV.put(GROUPS_KEY, JSON.stringify(cfg));
+  return json({ ok: true, tag, group: body.group, groups: cfg });
+}
+
 async function deleteRecipe(request, env, slug) {
   const denied = await authorize(request, env);
   if (denied) return denied;
@@ -216,6 +243,12 @@ async function handleApi(request, env, url) {
   if (parts[0] === "recipes" && parts.length === 1) {
     if (method === "GET" || method === "HEAD") return json(await readIndex(env));
     if (method === "POST") return createOrPreview(request, env);
+    return allow("GET", "POST");
+  }
+
+  if (parts[0] === "taggroups" && parts.length === 1) {
+    if (method === "GET" || method === "HEAD") return json(await readTagGroups(env));
+    if (method === "POST") return setTagGroup(request, env);
     return allow("GET", "POST");
   }
 

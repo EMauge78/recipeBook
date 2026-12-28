@@ -145,7 +145,7 @@ ul,ol{list-style:none;margin:0;padding:0}
 .btn.danger{border-color:#9B2C1F;color:#9B2C1F}
 .addrow .shopbtn{margin:0 4px 8px}
 .sheet select{display:block;width:100%;font:inherit;font-size:16px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}
-.tlist{display:flex;flex-wrap:wrap;gap:6px}
+.tlist{display:block}
 .tlist .chip{font-size:13px;padding:4px 10px}
 .tlist .chip b{font-weight:400;opacity:.7;margin-left:4px}
 .tpick{max-height:230px;overflow:auto;padding:6px 12px;border:2px solid var(--line);border-radius:12px;background:var(--surface)}
@@ -156,6 +156,9 @@ ul,ol{list-style:none;margin:0;padding:0}
 #tres ul{list-style:disc;padding-left:20px;margin-top:10px;font-size:15px}
 #tres li{margin-bottom:4px}
 #tres .arrow{color:var(--muted)}
+.trow{display:flex;gap:8px;align-items:flex-start;margin-bottom:6px}
+.tgl{flex:none;width:58px;padding-top:7px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tchips{display:flex;flex-wrap:wrap;gap:6px}
 </style>
 </head>
 <body>
@@ -227,11 +230,12 @@ Keeps 2 days in the fridge.</pre>
 <header class="dhead"><h2 id="ttitle">Manage tags</h2><button type="button" class="btn" id="tclose">Close</button></header>
 <label class="f" for="tkey">Passcode</label>
 <input id="tkey" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Write key (kept in memory only)">
-<label class="f">Your tags (tap to rename)</label>
+<label class="f">Your tags by category (tap one to select it)</label>
 <div class="tlist" id="tlist"></div>
 <label class="f" for="tops">Action</label>
-<select id="tops"><option value="rename">Rename a tag everywhere</option><option value="add">Add a tag to selected recipes</option><option value="remove">Remove a tag from recipes</option></select>
+<select id="tops"><option value="rename">Rename a tag everywhere</option><option value="add">Add a tag to selected recipes</option><option value="remove">Remove a tag from recipes</option><option value="group">Change a tag's category</option></select>
 <div id="tfromwrap"><label class="f" for="tfrom">Tag</label><select id="tfrom"></select></div>
+<div id="tgrpwrap" hidden><label class="f" for="tgrp">Category</label><select id="tgrp"><option value="section">Section (Main, Side, Dessert…)</option><option value="meat">Meat</option><option value="method">Method</option><option value="more">More (uncategorized)</option></select></div>
 <div id="ttowrap"><label class="f" for="tto" id="ttolabel">New name</label><input id="tto" type="text" list="tdl" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. bacon"><datalist id="tdl"></datalist></div>
 <div id="trecwrap"><label class="f">Recipes <span class="tall"><button type="button" class="chip" id="tallbtn">All</button> <button type="button" class="chip" id="tnonebtn">None</button></span></label><div class="tpick" id="tpick"></div></div>
 <div class="btnrow"><button type="button" class="btn" id="tprev" disabled>Preview changes</button><button type="button" class="btn primary" id="tapply" disabled>Apply</button></div>
@@ -246,10 +250,16 @@ Keeps 2 days in the fridge.</pre>
 document.documentElement.className=document.documentElement.className.replace("nojs","");
 
 /* ---------- constants ---------- */
-var CATS=["main","side","dessert","appetizer","drinks","breakfast"];
-var OPTIONAL=["bacon","ham","lamb","fish","shrimp","salmon"]; // meat chips shown only when a recipe uses them
-var BASE_GROUPS=[["Section",CATS],["Meat",["beef","chicken","pork","sausage","steak","turkey","seafood"].concat(OPTIONAL)],["Method",["crockpot","one-pot"]]];
-var KNOWN=[].concat.apply([],BASE_GROUPS.map(function(g){return g[1]}));
+var CATS0=["main","side","dessert","appetizer","drinks","breakfast"];
+var MEATS=["beef","chicken","pork","sausage","steak","turkey","seafood"];
+var OPTIONAL=["bacon","ham","lamb","fish","shrimp","salmon"]; // default to Meat, shown only when a recipe uses them
+var METHODS=["crockpot","one-pot"];
+var GROUPS=[["section","Section"],["meat","Meat"],["method","Method"],["more","More"]];
+var groupCfg={};          // tag -> category overrides saved in KV (/api/taggroups)
+var CATS=CATS0.slice();   // section tags currently in effect (recomputed in decorate)
+function defGroup(t){return CATS0.indexOf(t)>-1?"section":(MEATS.indexOf(t)>-1||OPTIONAL.indexOf(t)>-1)?"meat":METHODS.indexOf(t)>-1?"method":"more"}
+function grp(t){return groupCfg[t]||defGroup(t)}
+function usedTags(){var u={};entries.forEach(function(r){(r.tags||[]).forEach(function(t){u[t]=1})});return Object.keys(u).sort()}
 var LABEL={"crockpot":"Crockpot","one-pot":"One pot"};
 var STOP=["and","with","the","for","recipe","recipes"];
 var SHORTCUT="Add to Groceries"; // name of your Apple Shortcut
@@ -282,6 +292,7 @@ function kwOf(r){
   .forEach(function(i){(fold(i.text.toLowerCase()).match(/[a-z]+/g)||[]).forEach(function(w){if(w.length>2)set[w]=1})});
   return Object.keys(set).join(" ");
 }
+function loadGroups(){return getJSON("/api/taggroups").then(function(c){groupCfg=c&&typeof c==="object"&&!Array.isArray(c)?c:{}},function(){groupCfg={}})}
 function loadIndex(){
   return getJSON("/api/recipes").then(function(list){
     if(Array.isArray(list)&&list.length){source="kv";return list}
@@ -302,6 +313,7 @@ function getRecipe(slug){
 /* ---------- home: contents list, chips, search ---------- */
 function decorate(list){
   entries=list.slice().sort(function(a,b){return a.title.localeCompare(b.title)});
+  CATS=CATS0.filter(function(t){return grp(t)==="section"}).concat(usedTags().filter(function(t){return CATS0.indexOf(t)<0&&grp(t)==="section"}));
   toc.innerHTML="";
   entries.forEach(function(r){
     var tags=r.tags||[];
@@ -310,16 +322,18 @@ function decorate(list){
     var li=el("li"),a=el("a");a.href="#"+r.slug;
     a.appendChild(el("span",null,r.title));
     var p=el("span","pills");
-    tags.forEach(function(t){if(CATS.indexOf(t)>-1)return;p.appendChild(el("span","pill"+(t==="crockpot"||t==="one-pot"?" cook":""),nice(t)))});
+    tags.forEach(function(t){if(CATS.indexOf(t)>-1)return;p.appendChild(el("span","pill"+(grp(t)==="method"?" cook":""),nice(t)))});
     var h=el("span","hint");a.appendChild(p);a.appendChild(h);li.appendChild(a);r._li=li;r._hint=h;
   });
   buildChips();
 }
 function buildChips(){
-  var extra=[];entries.forEach(function(r){(r.tags||[]).forEach(function(t){if(KNOWN.indexOf(t)<0&&extra.indexOf(t)<0)extra.push(t)})});
-  extra.sort();
-  var used={};entries.forEach(function(r){(r.tags||[]).forEach(function(t){used[t]=1})});
-  groups=BASE_GROUPS.map(function(g){return [g[0],g[1].filter(function(t){return OPTIONAL.indexOf(t)<0||used[t]})]}).concat(extra.length?[["More",extra]]:[]);
+  var used=usedTags(),builtin={section:CATS0,meat:MEATS,method:METHODS,more:[]};
+  groups=GROUPS.map(function(g){
+    var key=g[0],list=builtin[key].filter(function(t){return grp(t)===key});
+    used.forEach(function(t){if(list.indexOf(t)<0&&grp(t)===key)list.push(t)});
+    return [g[1],list];
+  }).filter(function(g){return g[1].length});
   var old=fsel;fsel={};chips.innerHTML="";
   groups.forEach(function(g){
     var row=el("div","crow"),wrap=el("div","cwrap");fsel[g[0]]=(old[g[0]]||[]).filter(function(t){return g[1].indexOf(t)>-1});
@@ -497,8 +511,8 @@ document.addEventListener("touchend",function(e){
 /* ---------- boot ---------- */
 var loading=true;
 function refresh(){
-  return loadIndex().then(function(list){
-    loading=false;decorate(list);run();
+  return Promise.all([loadGroups(),loadIndex()]).then(function(res){
+    var list=res[1];loading=false;decorate(list);run();
     if(!list.length)empty.textContent="No recipes yet. Tap \u201CAdd recipe\u201D to create one.",empty.style.display="block";
     route();
   });
@@ -593,11 +607,18 @@ function tsync(){var ok=tkey.value.length>0&&!tbusy&&source==="kv";tprev.disable
 function tRender(){
   var c=tagCounts(),tags=Object.keys(c).sort(),op=top_.value,keep=tfrom.value;
   var tl=$("tlist");tl.innerHTML="";
-  tags.forEach(function(t){var b=el("button","chip",nice(t));b.type="button";b.appendChild(el("b",null,String(c[t])));b.onclick=function(){top_.value="rename";tRender();tfrom.value=t;tRender();tto.focus()};tl.appendChild(b)});
+  GROUPS.forEach(function(g){
+    var ts=tags.filter(function(t){return grp(t)===g[0]});if(!ts.length)return;
+    var row=el("div","trow");row.appendChild(el("span","tgl",g[1]));var w=el("div","tchips");
+    ts.forEach(function(t){var b=el("button","chip",nice(t));b.type="button";b.appendChild(el("b",null,String(c[t])));
+      b.onclick=function(){if(top_.value==="add")top_.value="rename";tfrom.value=t;tRender();tmsgSet("");tres.innerHTML=""};w.appendChild(b)});
+    row.appendChild(w);tl.appendChild(row);
+  });
   tfrom.innerHTML="";tags.forEach(function(t){var o=el("option",null,t+" ("+c[t]+")");o.value=t;tfrom.appendChild(o)});
   if(keep&&c[keep])tfrom.value=keep;
   var dl=$("tdl");dl.innerHTML="";tags.forEach(function(t){var o=el("option");o.value=t;dl.appendChild(o)});
-  $("tfromwrap").hidden=op==="add";$("ttowrap").hidden=op==="remove";$("trecwrap").hidden=op==="rename";
+  $("tfromwrap").hidden=op==="add";$("ttowrap").hidden=op==="remove"||op==="group";$("trecwrap").hidden=op==="rename"||op==="group";$("tgrpwrap").hidden=op!=="group";
+  if(op==="group"&&tfrom.value)$("tgrp").value=grp(tfrom.value);
   $("ttolabel").textContent=op==="add"?"Tag to add":"New name";
   tpick.innerHTML="";
   if(op!=="rename"){
@@ -651,7 +672,12 @@ function tShow(list){
   list.forEach(function(a){var li=el("li");li.appendChild(el("b",null,a.title+": "));li.appendChild(document.createTextNode((a.before||[]).join(", ")||"(none)"));li.appendChild(el("span","arrow"," \u2192 "));li.appendChild(document.createTextNode((a.after||[]).join(", ")||"(none)"));ul.appendChild(li)});
   tres.appendChild(ul);
 }
+function tGroupPlan(){
+  var t=tfrom.value,to=$("tgrp").value,from=grp(t),name=function(k){return GROUPS.filter(function(g){return g[0]===k})[0][1]};
+  return {tag:t,group:to,line:nice(t)+": "+name(from)+" \u2192 "+name(to),same:from===to};
+}
 tprev.onclick=function(){
+  if(top_.value==="group"){var p=tGroupPlan();tres.innerHTML="";if(p.same){tmsgSet("","Already in that category.");return}var ul=el("ul");ul.appendChild(el("li",null,p.line));tres.appendChild(ul);tmsgSet("good","Preview only \u2014 nothing saved.");return}
   var b=tBody(true),bad=tValid(b);if(bad){tmsgSet("bad",bad);return}
   tbusy=true;tsync();tmsgSet("","Checking\u2026");
   tCall(b).then(function(o){tbusy=false;tsync();
@@ -661,6 +687,17 @@ tprev.onclick=function(){
   });
 };
 tapply.onclick=function(){
+  if(top_.value==="group"){
+    var p=tGroupPlan();if(!p.tag){tmsgSet("bad","Choose a tag.");return}if(p.same){tmsgSet("","Already in that category.");return}
+    tbusy=true;tsync();tmsgSet("","Saving\u2026");
+    fetch("/api/taggroups",{method:"POST",headers:{"content-type":"application/json","x-recipe-key":tkey.value},body:JSON.stringify({tag:p.tag,group:p.group})})
+    .then(function(res){return res.json().catch(function(){return{}}).then(function(d){return{res:res,data:d}})})
+    .catch(function(){return{res:{status:0,ok:false},data:{message:"Network error. Try again."}}})
+    .then(function(o){tbusy=false;tsync();if(!o.res.ok||!o.data.ok){tFail(o);return}
+      tres.innerHTML="";var ul=el("ul");ul.appendChild(el("li",null,p.line));tres.appendChild(ul);
+      tmsgSet("good","Saved. "+nice(p.tag)+" now appears under that category.");refresh().then(function(){tRender()})});
+    return;
+  }
   var b=tBody(true),bad=tValid(b);if(bad){tmsgSet("bad",bad);return}
   tbusy=true;tsync();tmsgSet("","Checking\u2026");
   tCall(b).then(function(o){

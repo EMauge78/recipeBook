@@ -140,3 +140,17 @@ test("bulk tags: markdown without front matter, merge duplicates, batching", asy
   assert.equal(r2.changed, 5);
   assert.equal(r2.remaining, 0);
 });
+
+test("tag categories: get, set, reset, auth, validation", async () => {
+  const e = env();
+  const g = (body, key = "s3cret") => call(e, "/api/taggroups", { method: "POST", headers: key ? { "x-recipe-key": key } : {}, body: JSON.stringify(body) });
+  assert.deepEqual(await (await call(e, "/api/taggroups")).json(), {});
+  assert.equal((await g({ tag: "bacon", group: "meat" }, null)).status, 401);
+  assert.equal((await g({ tag: "bacon", group: "nope" })).status, 422);
+  assert.equal((await g({ tag: "", group: "meat" })).status, 422);
+  assert.equal((await g({ tag: "Bacon", group: "meat" })).status, 200);
+  assert.equal((await g({ tag: "pork", group: "more" })).status, 200);
+  assert.deepEqual(await (await call(e, "/api/taggroups")).json(), { bacon: "meat", pork: "more" });
+  await g({ tag: "pork", group: "default" });
+  assert.deepEqual(await (await call(e, "/api/taggroups")).json(), { bacon: "meat" });
+});
