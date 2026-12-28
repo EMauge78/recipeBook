@@ -82,8 +82,8 @@ export function parseFrontMatter(text) {
   const lines = m[1].split("\n");
   const data = {};
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line.trim() || /^\s*#/.test(line)) continue;
+    const line = lines[i].replace(/^\s*#{2,6}\s+/, "").replace(/^(\*\*|__)/, "").replace(/(\*\*|__)(\s*:)/, "$2");
+    if (!line.trim() || /^\s*#(?!#)\s/.test(line)) continue;
     const kv = line.match(/^([A-Za-z0-9_ -]+?)\s*:\s*(.*)$/);
     if (!kv) continue;
     const key = kv[1].trim().toLowerCase().replace(/[\s-]+/g, "_");
@@ -105,6 +105,41 @@ export function parseFrontMatter(text) {
   }
   return { data, body: text.slice(m[0].length), found: true };
 }
+
+
+// Gemini sometimes drops the --- fences or turns "title: X" into a heading ("## title: X").
+// If there is no real front matter, lift leading "key: value" lines into one.
+const LOOSE_KEYS = "title|slug|heading|tags?|categories|servings?|serves|yields?|makes|prep(?:aration)?(?:[ _]time)?|cook(?:ing)?(?:[ _]time)?|total(?:[ _]time)?|source|description|summary|subtitle";
+const LOOSE_RE = new RegExp("^\\s*(?:#{1,6}\\s*)?(?:[-*]\\s+)?(?:\\*\\*|__)?(" + LOOSE_KEYS + ")(?:\\*\\*|__)?\\s*:\\s*(.*?)\\s*$", "i");
+
+function liftLooseFrontMatter(text) {
+  const lines = text.split("\n");
+  let i = 0;
+  while (i < lines.length && (!lines[i].trim() || /^\s*([-*_])(\s*\1){2,}\s*$/.test(lines[i]))) i++;
+  const start = i, meta = [];
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) {
+      let j = i; while (j < lines.length && !lines[j].trim()) j++;
+      if (j < lines.length && LOOSE_RE.test(lines[j]) && meta.length) { i = j; continue; }
+      break;
+    }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { i++; break; }
+    const m = l.match(LOOSE_RE);
+    if (!m) break;
+    let val = m[2].replace(/^(\*\*|__)|(\*\*|__)$/g, "").trim();
+    if (!val && /^title$/i.test(m[1])) {
+      let j = i + 1; while (j < lines.length && !lines[j].trim()) j++;
+      if (j < lines.length && !LOOSE_RE.test(lines[j]) && !/^\s*#/.test(lines[j])) { val = plainLine(lines[j]); i = j; }
+    }
+    meta.push([m[1].toLowerCase().replace(/[ ]+/g, "_"), val]);
+    i++;
+  }
+  if (!meta.some(([k, v]) => k === "title" && v)) return text;
+  const fm = meta.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("\n");
+  return `---\n${fm}\n---\n` + lines.slice(i).join("\n");
+}
+const plainLine = (s) => s.replace(/^\s*#+\s*/, "").replace(/(\*\*|__)/g, "").trim();
 
 /* ---------- body parsing ---------- */
 
@@ -290,7 +325,8 @@ export function parseRecipe(markdown, opts = {}) {
 
   const raw = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").normalize("NFC");
   const text = stripFence(raw);
-  const fm = parseFrontMatter(text.trimStart());
+  let fm = parseFrontMatter(text.trimStart());
+  if (!fm.found) fm = parseFrontMatter(liftLooseFrontMatter(text.trimStart()));
   const d = fm.data;
   const tokens = tokenize(fm.body);
   const { title: h1, shared, variants } = splitDoc(tokens);

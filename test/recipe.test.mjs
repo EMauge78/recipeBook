@@ -95,3 +95,22 @@ test("slugify", () => {
   assert.equal(slugify("Crème Brûlée!"), "creme-brulee");
   assert.equal(slugify("5-Ingredient Savory Chuck Roast"), "5-ingredient-savory-chuck-roast");
 });
+
+test("tolerates Gemini output without --- fences / with headings", () => {
+  const body = "\n## Ingredients\n- 1 egg\n## Steps\n1. **Cook** — Fry it.";
+  const variants = [
+    "## title: Fried Egg\n## tags: [main, breakfast]\n## servings: 1" + body,
+    "title: Fried Egg\ntags: main, breakfast\nservings: 1\n---" + body,
+    "**title:** Fried Egg\n**tags:** [main, breakfast]\n**servings:** 1\n" + body,
+    "---\n## title: Fried Egg\ntags: [main, breakfast]\nservings: 1\n---" + body,
+    "## title:\nFried Egg\ntags: [main, breakfast]\nservings: 1" + body,
+  ];
+  for (const md of variants) {
+    const { ok, recipe: r, errors } = parseRecipe(md);
+    assert.ok(ok, errors.join() + " <- " + JSON.stringify(md.slice(0, 50)));
+    assert.equal(r.title, "Fried Egg");
+    assert.deepEqual(r.tags, ["main", "breakfast"]);
+    assert.equal(r.servings, "1");
+    assert.equal(r.ingredients.length, 1);
+  }
+});
