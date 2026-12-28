@@ -167,6 +167,14 @@ body{overflow-x:clip}
 .sheet input[type=password],.sheet input[type=text],.sheet textarea,.sheet select{-webkit-appearance:none;appearance:none}
 .sheet select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px}
 #q{-webkit-appearance:none;appearance:none;font-size:16px}
+/* never let one long tag widen the page */
+.crow{min-width:0}
+.cwrap{min-width:0;flex:1 1 0}
+.chip{max-width:100%;overflow-wrap:anywhere;text-align:left}
+.pills{min-width:0;max-width:100%}
+.pill{max-width:100%;overflow-wrap:anywhere}
+.toc li a>span:first-child{min-width:0;flex:1 1 auto}
+.tchips,.tlist .trow{min-width:0}
 </style>
 </head>
 <body>
