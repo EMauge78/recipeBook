@@ -107,6 +107,20 @@ export function parseFrontMatter(text) {
 }
 
 
+// When line breaks get lost ("Title tags: [a] servings: 4 prep: 5 min"), split the run back apart.
+const INLINE_KEY = /\s+(?=(?:tags?|categories|servings?|serves|yields?|makes|prep(?:aration)?(?:\s+time)?|cook(?:ing)?(?:\s+time)?|total(?:\s+time)?|source|slug)\s*:\s)/gi;
+function explodeInlineMeta(text) {
+  const lines = text.split("\n");
+  let seen = 0;
+  for (let i = 0; i < lines.length && seen < 8; i++) {
+    if (!lines[i].trim()) continue;
+    seen++;
+    const parts = lines[i].split(INLINE_KEY);
+    if (parts.length >= 3 || (parts.length === 2 && /^\s*(?:#{1,6}\s*)?(?:\*\*)?title\b/i.test(parts[0]))) lines[i] = parts.join("\n");
+  }
+  return lines.join("\n");
+}
+
 // Gemini sometimes drops the --- fences or turns "title: X" into a heading ("## title: X").
 // If there is no real front matter, lift leading "key: value" lines into one.
 const LOOSE_KEYS = "title|slug|heading|tags?|categories|servings?|serves|yields?|makes|prep(?:aration)?(?:[ _]time)?|cook(?:ing)?(?:[ _]time)?|total(?:[ _]time)?|source|description|summary|subtitle";
@@ -117,6 +131,11 @@ function liftLooseFrontMatter(text) {
   let i = 0;
   while (i < lines.length && (!lines[i].trim() || /^\s*([-*_])(\s*\1){2,}\s*$/.test(lines[i]))) i++;
   const start = i, meta = [];
+  // Bare title line directly followed by "key: value" lines.
+  if (start < lines.length && !LOOSE_RE.test(lines[start]) && !/^\s*(?:#|[-*+]\s|\d+[.)]\s)/.test(lines[start])) {
+    let j = start + 1; while (j < lines.length && !lines[j].trim()) j++;
+    if (j < lines.length && LOOSE_RE.test(lines[j])) lines[start] = "title: " + plainLine(lines[start]);
+  }
   while (i < lines.length) {
     const l = lines[i];
     if (!l.trim()) {
@@ -324,7 +343,7 @@ export function parseRecipe(markdown, opts = {}) {
   if (markdown.length > LIMITS.markdown) return { ok: false, recipe: null, errors: [`markdown exceeds ${LIMITS.markdown} characters`], warnings };
 
   const raw = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").normalize("NFC");
-  const text = stripFence(raw);
+  const text = explodeInlineMeta(stripFence(raw));
   let fm = parseFrontMatter(text.trimStart());
   if (!fm.found) fm = parseFrontMatter(liftLooseFrontMatter(text.trimStart()));
   const d = fm.data;

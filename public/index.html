@@ -142,6 +142,7 @@ ul,ol{list-style:none;margin:0;padding:0}
 .preview:not(:empty){margin-top:14px;border-top:2px dashed var(--line)}
 .preview .recipe{animation:none;border-top:0}
 .btn[hidden]{display:none}
+.btn.danger{border-color:#9B2C1F;color:#9B2C1F}
 </style>
 </head>
 <body>
@@ -202,7 +203,7 @@ Keeps 2 days in the fridge.</pre>
 <label class="f" for="dslug">Slug (optional)</label>
 <input id="dslug" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Auto from title, e.g. lemon-pasta">
 <label class="chk"><input type="checkbox" id="dover"> Replace existing recipe with the same slug</label>
-<div class="btnrow"><button type="button" class="btn" id="dprev" disabled>Preview (Dry Run)</button><button type="button" class="btn primary" id="dsave" disabled>Save to KV</button></div>
+<div class="btnrow"><button type="button" class="btn" id="dprev" disabled>Preview (Dry Run)</button><button type="button" class="btn primary" id="dsave" disabled>Save to KV</button><button type="button" class="btn danger" id="ddel" hidden>Delete recipe</button></div>
 <div class="msg" id="dmsg" role="status" aria-live="polite"></div>
 <div class="preview" id="dprevbox"></div>
 </div>
@@ -391,6 +392,8 @@ function buildRecipe(r,preview){
       cb.onclick=function(){copyText(exportUrl(r,b),cb)};
       row.appendChild(c);row.appendChild(cb);x.appendChild(row);
     })(b);
+    var eb=el("button","chip","\u270E Edit or delete this recipe");eb.type="button";eb.style.marginTop="12px";
+    eb.onclick=function(){openDrawer(r)};x.appendChild(eb);
     art.appendChild(x);
   }
   return art;
@@ -477,10 +480,14 @@ function msg(kind,text,list){
 }
 function sync(){var ok=dmd.value.trim().length>0&&dkey.value.length>0&&!busy;dprev.disabled=!ok;dsave.disabled=!ok}
 function syncImport(){var b=$("dimport");b.hidden=source!=="seed"||!seedList.length;b.textContent="Import "+seedList.length+" starter recipes to KV"}
-function openDrawer(){lastFocus=document.activeElement;drawer.hidden=false;document.body.style.overflow="hidden";sync();
+function openDrawer(rec){
+  rec=rec&&rec.slug?rec:null;lastFocus=document.activeElement;
+  $("dtitle").textContent=rec?"Edit recipe":"Add a recipe";$("ddel").hidden=!rec;
+  if(rec){dmd.value=rec.rawMarkdown||"";dslug.value=rec.slug;dover.checked=true;dbox.innerHTML="";msg("")}
+  else if(dslug.value&&!dmd.value.trim()){dslug.value="";dover.checked=false}drawer.hidden=false;document.body.style.overflow="hidden";sync();
   syncImport();if(source==="seed")msg("bad","KV is empty, so the bundled starter recipes are showing. Tap \u201CImport starter recipes\u201D first, or they will disappear once you save a new recipe.");(dkey.value?dmd:dkey).focus()}
 function closeDrawer(){drawer.hidden=true;document.body.style.overflow="";if(lastFocus&&lastFocus.focus)lastFocus.focus()}
-$("addopen").onclick=openDrawer;$("dclose").onclick=closeDrawer;
+$("addopen").onclick=function(){openDrawer()};$("dclose").onclick=closeDrawer;
 drawer.addEventListener("mousedown",function(e){if(e.target===drawer)closeDrawer()});
 document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!drawer.hidden)closeDrawer()});
 [dkey,dmd].forEach(function(x){x.addEventListener("input",sync)});
@@ -511,6 +518,17 @@ $("dimport").onclick=function(){
     .catch(function(){busy=false;sync();$("dimport").disabled=false;msg("bad","Network error. Try again.")});
   }
   next();
+};
+$("ddel").onclick=function(){
+  if(!dkey.value){msg("bad","Enter your passcode first.");return}
+  var slug=dslug.value.trim();if(!slug||!confirm("Delete \u201C"+slug+"\u201D permanently?"))return;
+  busy=true;sync();msg("","Deleting\u2026");
+  fetch("/api/recipes/"+encodeURIComponent(slug),{method:"DELETE",headers:{"x-recipe-key":dkey.value}})
+  .then(function(res){busy=false;sync();
+    if(res.status===401){msg("bad","Passcode rejected.");return}
+    if(!res.ok&&res.status!==404){msg("bad","Delete failed ("+res.status+").");return}
+    delete cache[slug];closeDrawer();dmd.value="";dslug.value="";dover.checked=false;msg("");location.hash="";refresh();toast("Deleted.");
+  }).catch(function(){busy=false;sync();msg("bad","Network error. Try again.")});
 };
 dprev.onclick=function(){
   dbox.innerHTML="";

@@ -114,3 +114,21 @@ test("tolerates Gemini output without --- fences / with headings", () => {
     assert.equal(r.ingredients.length, 1);
   }
 });
+
+test("recovers when line breaks were lost in the header", () => {
+  const body = "\n\n## Ingredients\n- 12 dates\n- bacon\n\n## Steps\n1. **Wrap** — Wrap and bake.";
+  for (const head of [
+    "# Bacon-Wrapped Dates with Goat Cheese tags: [appetizer, pork] servings: 24 pieces prep: 15 min cook: 20–25 min",
+    "## title: Bacon-Wrapped Dates with Goat Cheese tags: [appetizer, pork] servings: 24 pieces prep: 15 min cook: 20–25 min",
+    "Bacon-Wrapped Dates with Goat Cheese\ntags: [appetizer, pork] servings: 24 pieces prep: 15 min cook: 20–25 min",
+  ]) {
+    const { ok, recipe: r, errors } = parseRecipe(head + body);
+    assert.ok(ok, errors.join() + " <- " + head.slice(0, 40));
+    assert.equal(r.title, "Bacon-Wrapped Dates with Goat Cheese");
+    assert.deepEqual(r.tags, ["appetizer", "pork"]);
+    assert.equal(r.servings, "24 pieces");
+    assert.equal(r.prepTime, "15 min");
+    assert.equal(r.cookTime, "20–25 min");
+    assert.equal(r.slug, "bacon-wrapped-dates-with-goat-cheese");
+  }
+});
